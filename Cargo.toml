@@ -1,4 +1,5 @@
 [workspace]
+exclude = ["vendor/smithay"]
 members = [
     "niri-config",
     "niri-ipc",
@@ -36,8 +37,7 @@ tracy-client = { version = "0.18.5", default-features = false }
 
 [workspace.dependencies.smithay]
 # version = "0.4.1"
-git = "https://github.com/Smithay/smithay.git"
-rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12"
+path = "vendor/smithay"
 default-features = false
 
 [workspace.dependencies.smithay-drm-extras]

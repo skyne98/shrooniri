@@ -49,6 +49,7 @@
               ./niri-visual-tests
               ./resources
               ./src
+              ./vendor/smithay
               ./Cargo.toml
               ./Cargo.lock
               ./build.rs
