@@ -2300,8 +2300,11 @@ impl Tty {
             let blend_hdr = hdr_allowed && (always_on || hdr_desc.is_some());
 
             let desired = if blend_hdr {
-                // Without fullscreen HDR content, the metadata comes from the sink's EDID.
-                let desc = hdr_desc.unwrap_or(ImageDescription {
+                // In always-on HDR mode, keep static EDID-derived metadata rather than
+                // swapping per-video ST.2086 mastering metadata on fullscreen enter/exit:
+                // any HDR_OUTPUT_METADATA change forces an ALLOW_MODESET commit (1-2s
+                // black screen on NVIDIA DP+DSC), and PQ values are already absolute.
+                let default_desc = ImageDescription {
                     transfer: CmTransferFunction::St2084Pq,
                     primaries: CmPrimariesOption {
                         named: Some(CmPrimaries::Bt2020),
@@ -2314,7 +2317,12 @@ impl Tty {
                     luminances: None,
                     windows_scrgb: false,
                     windows_bt2100: false,
-                });
+                };
+                let desc = if always_on {
+                    default_desc
+                } else {
+                    hdr_desc.unwrap_or(default_desc)
+                };
                 ConnectorColorState {
                     colorspace: Colorspace::Bt2020Rgb,
                     hdr_metadata: Some(build_hdr_metadata(&desc, &surface.edid_hdr)),
