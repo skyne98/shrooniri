@@ -2800,11 +2800,14 @@ impl Niri {
     }
 
     /// The PQ/BT.2020 image description describing an HDR output, with luminances from the
-    /// sink's EDID and the configured SDR reference white.
-    fn hdr_blend_description(
-        hdr: &niri_config::output::Hdr,
-        caps: OutputHdrCaps,
-    ) -> ImageDescription {
+    /// sink's EDID and BT.2408's 203 cd/m² reference white.
+    ///
+    /// `hdr.reference_luminance` only scales untagged SDR content into PQ (and back to SDR for
+    /// capture). `HdrPq` surfaces pass through numerically and `ContentColor::Linear` maps
+    /// absolute nits, so advertising the SDR brightness as `reference_lum` causes
+    /// spec-compliant clients (e.g. mpv) to scale target `max_luma` by `203 / reference_lum`
+    /// and tone-map below the display's peak.
+    fn hdr_blend_description(caps: OutputHdrCaps) -> ImageDescription {
         // Same placeholder as build_hdr_metadata() in the TTY backend uses for sinks whose
         // EDID doesn't provide luminance data.
         let max_luminance = if caps.max_luminance > 0 {
@@ -2812,7 +2815,7 @@ impl Niri {
         } else {
             500
         };
-        let reference_luminance = hdr.reference_luminance.map(|v| v.0).unwrap_or(203.) as u32;
+        let reference_luminance = DEFAULT_REFERENCE_LUMINANCE as u32;
         ImageDescription {
             transfer: CmTransferFunction::St2084Pq,
             primaries: CmPrimariesOption {
@@ -2844,7 +2847,7 @@ impl Niri {
             return ImageDescription::SRGB;
         };
         match hdr.mode {
-            HdrMode::On => Self::hdr_blend_description(&hdr, caps),
+            HdrMode::On => Self::hdr_blend_description(caps),
             HdrMode::Auto => {
                 // A client can commit PQ before the connector switches, or the
                 // driver can reject the modeset. Keep the preferred surface
@@ -2855,7 +2858,7 @@ impl Niri {
                     .and_then(|state| state.presented_hdr)
                     .unwrap_or_else(|| self.output_hdr_image_description(output).is_some());
                 if active {
-                    Self::hdr_blend_description(&hdr, caps)
+                    Self::hdr_blend_description(caps)
                 } else {
                     ImageDescription::SRGB
                 }
@@ -2864,9 +2867,12 @@ impl Niri {
     }
 
     pub(crate) fn output_capture_reference_luminance(&self, output: &Output) -> f64 {
-        let desc = self.output_blend_description(output);
-        desc.luminances
-            .map(|(_, _, reference)| reference as f64)
+        if !self.output_blend_description(output).is_hdr() {
+            return DEFAULT_REFERENCE_LUMINANCE;
+        }
+        self.output_hdr_config(output)
+            .and_then(|(hdr, _)| hdr.reference_luminance)
+            .map(|v| v.0)
             .unwrap_or(DEFAULT_REFERENCE_LUMINANCE)
     }
 
@@ -2886,7 +2892,7 @@ impl Niri {
             return ImageDescription::SRGB;
         };
         match hdr.mode {
-            HdrMode::On => Self::hdr_blend_description(&hdr, caps),
+            HdrMode::On => Self::hdr_blend_description(caps),
             HdrMode::Auto => {
                 let is_active_fullscreen = window.sizing_mode().is_fullscreen()
                     && self
@@ -2895,7 +2901,7 @@ impl Niri {
                         .and_then(|mon| mon.active_window())
                         .is_some_and(|active| active.id() == window.id());
                 if is_active_fullscreen {
-                    Self::hdr_blend_description(&hdr, caps)
+                    Self::hdr_blend_description(caps)
                 } else {
                     ImageDescription::SRGB
                 }

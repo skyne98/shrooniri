@@ -632,10 +632,13 @@ fn changing_hdr_reference_white_updates_only_the_configured_output() {
         .reference_luminance = Some(niri_config::FloatOrInt(250.));
     f.niri_state().reload_config(Ok(config));
     f.double_roundtrip(id);
-    assert_eq!(f.client(id).state.preferred_changed.len(), 1);
+    // HDR client descriptions keep BT.2408's 203 cd/m² reference white so clients
+    // don't scale max_luma down by 203 / reference_luminance when HdrPq passes
+    // through unscaled; only SDR encode/capture tracks reference_luminance.
+    assert!(f.client(id).state.preferred_changed.is_empty());
     f.client(id).requery_preferred();
     f.double_roundtrip(id);
-    assert_eq!(f.client(id).state.info_luminances, Some((100, 800, 250)));
+    assert_eq!(f.client(id).state.info_luminances, Some((100, 800, 203)));
     assert_eq!(f.niri().output_capture_reference_luminance(&hdr), 250.);
     assert_eq!(f.niri().output_capture_reference_luminance(&sdr), 203.);
     assert!(!f.niri().output_blend_description(&sdr).is_hdr());
